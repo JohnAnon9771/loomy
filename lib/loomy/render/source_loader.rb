@@ -103,7 +103,8 @@ module Loomy
       def shrink_on_load?(path)
         loader = @sources.loader_name(path)
 
-        SHRINK_ON_LOAD.include?(loader) || (PYRAMID_LOADERS.include?(loader) && Pyramid.levelled?(path))
+        SHRINK_ON_LOAD.include?(loader) ||
+          (PYRAMID_LOADERS.include?(loader) && Pyramid.levelled?(@sources.oriented(path)))
       end
 
       def with_alpha(image)

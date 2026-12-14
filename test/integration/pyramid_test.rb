@@ -13,7 +13,7 @@ class PyramidTest < Minitest::Test
     assert_equal 'tiffload', image.get('vips-loader')
     assert_equal 256, image.get('tile-width')
     assert_operator image.get('n-pages'), :>, 1
-    assert Loomy::Render::Pyramid.levelled?(path)
+    assert Loomy::Render::Pyramid.levelled?(image)
   end
 
   def test_the_full_size_level_is_the_source_exactly

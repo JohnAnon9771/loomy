@@ -11,30 +11,35 @@ class PyramidUnitTest < Minitest::Test
     Vips::Image.new_from_file(BASE).tiffsave(paged, tile: true, pyramid: true)
     Vips::Image.new_from_file(BASE).tiffsave(subifd, tile: true, pyramid: true, subifd: true)
 
-    assert Loomy::Render::Pyramid.levelled?(paged)
-    assert Loomy::Render::Pyramid.levelled?(subifd)
+    assert levelled?(paged)
+    assert levelled?(subifd)
   end
 
   def test_a_flat_tiff_or_a_png_is_not_a_pyramid
     flat = tmp_path('pyramid_flat.tif')
     Vips::Image.new_from_file(BASE).tiffsave(flat, tile: true)
 
-    refute Loomy::Render::Pyramid.levelled?(flat)
-    refute Loomy::Render::Pyramid.levelled?(BASE)
+    refute levelled?(flat)
+    refute levelled?(BASE)
   end
 
-  # Several pages, none of them a level: libvips would decode the first in full,
-  # so there is nothing for shrink-on-load to gain.
-  def test_pages_of_one_size_are_not_a_pyramid
+  # Pages of one size pass the header test, and libvips' own check then turns
+  # them down: the loader's shrink-on-load route has to come back with the
+  # first page at the target, exactly as decoding it by hand would.
+  def test_pages_that_are_not_levels_still_load_the_first_page
     path = tmp_path('pyramid_same_size_pages.tif')
-    two = Vips::Image.new_from_file(BASE).join(Vips::Image.new_from_file(BASE), :vertical)
+    two = Vips::Image.new_from_file(BASE).join(Vips::Image.new_from_file('test/assets/overlay.png'), :vertical)
     two.copy.tap { |image| image.set_type(GObject::GINT_TYPE, 'page-height', 500) }.tiffsave(path)
+    target = Loomy::Render::Target.new(width: 100, height: 100, fit: :contain)
 
-    refute Loomy::Render::Pyramid.levelled?(path)
+    loaded = Loomy::Render::SourceLoader.new(Loomy::Render::SourceCache.new).load(path, target)
+    by_hand = Vips::Image.new_from_file(path).thumbnail_image(100, height: 100)
+
+    assert levelled?(path)
+    assert_in_delta 0.0, (loaded.cast(:float) - by_hand.cast(:float)).abs.avg, 0.001
   end
 
-  # The loader then decodes it in full, which is where a broken file is reported.
-  def test_a_file_that_will_not_open_is_not_a_pyramid
-    refute Loomy::Render::Pyramid.levelled?('test/assets/nope.tif')
-  end
+  private
+
+  def levelled?(path) = Loomy::Render::Pyramid.levelled?(Vips::Image.new_from_file(path))
 end
