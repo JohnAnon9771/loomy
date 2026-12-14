@@ -87,4 +87,31 @@ class SourceLoaderTest < Minitest::Test
     assert_equal [shrink_on_load.width, shrink_on_load.height], [ours.width, ours.height]
     assert_in_delta 0.0, (ours.cast(:float) - shrink_on_load.cast(:float)).abs.avg, 0.001
   end
+
+  # Noise, so that the two routes cannot land on the same pixels by accident:
+  # which one ran is told apart by what it produced.
+  def test_a_tiff_pyramid_is_read_at_the_nearest_level
+    pyramid = Loomy.write_pyramid(noise('loader_noise.png'), tmp_path('loader_noise.tif'))
+    ours = @loader.load(pyramid, target(300, 300))
+
+    assert_equal 0, (ours - Vips::Image.thumbnail(pyramid, 300, height: 300)).abs.max
+    assert_operator (ours - Vips::Image.new_from_file(pyramid).thumbnail_image(300, height: 300)).abs.max, :>, 0
+  end
+
+  def test_a_flat_tiff_is_decoded_and_resized_by_hand
+    flat = tmp_path('loader_flat.tif')
+    Vips::Image.new_from_file(noise('loader_noise_flat.png')).tiffsave(flat, tile: true)
+    ours = @loader.load(flat, target(300, 300))
+
+    assert_equal 0, (ours - Vips::Image.new_from_file(flat).thumbnail_image(300, height: 300)).abs.max
+  end
+
+  def noise(name)
+    path = tmp_path(name)
+    rgb = Vips::Image.gaussnoise(1000, 1000, sigma: 60, mean: 128)
+    rgb.bandjoin([rgb.rot180, rgb.flip(:horizontal), rgb.flip(:vertical)])
+       .cast(:uchar).copy(interpretation: :srgb).write_to_file(path)
+
+    path
+  end
 end

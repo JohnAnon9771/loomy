@@ -14,6 +14,16 @@ Restructure of the rendering pipeline. The public API — `Loomy.render`,
 
 ### Added
 
+- `Loomy.write_pyramid(source, destination)`: rewrites a source as a tiled,
+  zstd-compressed TIFF pyramid, and the loader reads a pyramid's nearest level
+  instead of decoding the full image. PNG has no shrink-on-load, so a large art
+  placed small was decoded whole on every render, single-threaded: a 4200x4800
+  RGBA art reaches 800px in 20ms from the pyramid against 200ms from the PNG,
+  and a 2000x2000 mockup carrying it drops from 295ms to 37ms written as JPEG.
+  The levels come from libvips' alpha-aware shrink, so transparent edges stay
+  within a few levels of reducing the PNG directly instead of picking up the
+  fringe a straight-alpha resize leaves. TIFFs are routed per file: a flat one
+  still decodes and resizes by hand, which is twice as fast for it.
 - `background:` as a canvas option: an opaque colour the finished image is
   flattened onto, so it comes out with three bands instead of four. Every
   render composites onto a transparent canvas, so before this a JPEG written
