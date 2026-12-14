@@ -2,6 +2,7 @@
 
 require 'benchmark/ips'
 require 'fileutils'
+require 'shellwords'
 $LOAD_PATH.unshift File.expand_path('lib', __dir__)
 require 'loomy'
 
@@ -45,6 +46,26 @@ TRIM_SOURCE = build_asset('trim_2000_with_500_content.png') do
   content.embed(750, 750, 2000, 2000, extend: :background, background: [0, 0, 0, 0])
 end
 
+# A transparent print art at the size one arrives in, with noise in its colour
+# so that it compresses like a real one: ~48 MB, ~175 ms to decode. The flat
+# assets above decode in a few ms, which hides exactly the cost a large art
+# brings -- PNG inflate, on one thread.
+ART = build_asset('art_noisy_4200x4800.png') do
+  rgb = [128, 100, 160].map { |mean| Vips::Image.gaussnoise(4200, 4800, sigma: 5, mean: mean) }
+  alpha = Vips::Image.black(4200, 4800).draw_circle(255, 2100, 2400, 1900, fill: true)
+
+  rgb.first.bandjoin(rgb.drop(1) + [alpha]).copy(interpretation: :srgb)
+end
+
+# The shape of a product mockup: the art scaled down onto an opaque base and
+# written as a JPEG.
+def mockup(format = '.jpg')
+  Loomy.to_blob(format, size: [2000, 2000], quality: 85) do
+    layer solid: '#d8d4cc'
+    layer ART, width: 800, x: 600, y: 500, blend: :multiply
+  end
+end
+
 # libvips is demand-driven: Loomy.generate only assembles the pipeline, it does
 # not compute pixels. Materialising to memory measures the composition engine
 # without folding PNG encode time into the number.
@@ -54,14 +75,15 @@ end
 
 def rss_mb = `ps -o rss= -p #{Process.pid}`.to_i / 1024.0
 
-# Streaming a source instead of decoding it whole is a memory win, not a speed
-# one, so none of the throughput numbers below can see it. That is exactly why
-# it went unmeasured: this file only ever reported img/s.
+# Streaming a source instead of decoding it whole is a memory win, and the
+# throughput numbers below cannot see it. That is exactly why it went
+# unmeasured: this file only ever reported img/s.
 #
-# The two scenarios render the same thing by the two public routes. `render`
+# The first two render the same thing by the two public routes. `render`
 # writes the image once and drops it, so sources the tree reads once are
 # streamed; `generate` hands the image back for the caller to read whenever it
-# likes, so nothing is.
+# likes, so nothing is. The third is a mockup, whose large art `to_blob`
+# streams and scales down.
 RSS_SCENARIOS = {
   'streamed' => lambda {
     Loomy.render(asset('out_rss.png'), size: [4200, 4800]) do
@@ -75,6 +97,11 @@ RSS_SCENARIOS = {
       layer OVERLAY_LARGE, x: 500, y: 500
     end
     image.write_to_file(asset('out_rss.png'))
+  },
+  # The libvips cache is off, as in its own section below.
+  'art downscaled' => lambda {
+    Vips.cache_set_max(0)
+    mockup
   }
 }.freeze
 
@@ -178,10 +205,25 @@ Benchmark.ips do |x|
 end
 
 puts
-puts '== Peak memory (2 layers, 4200x4800, 5 renders per process) =='
+puts '== Large art (libvips operation cache off) =='
+
+# libvips caches up to 100 MB of decoded operations, so rendering the same PNG
+# over and over in one process skips its decode from the second time on -- and
+# a source decoded whole is exactly what that cache keeps. A request for an art
+# the process has not seen has no such luck, so this is measured without it,
+# and last, so it leaves the sections above as they were.
+Vips.cache_set_max(0)
+Benchmark.ips do |x|
+  x.config(time: 5, warmup: 2)
+
+  x.report('4200x4800 noisy PNG -> 800px -> jpg') { mockup }
+end
+
+puts
+puts '== Peak memory (5 renders per process) =='
 
 RSS_SCENARIOS.each_key do |scenario|
-  growth = `#{RbConfig.ruby} #{__FILE__} --rss #{scenario}`
+  growth = `#{RbConfig.ruby} #{__FILE__} --rss #{scenario.shellescape}`
 
   puts format('  %<scenario>-24s RSS +%<growth>s MB', scenario: scenario, growth: growth)
 end

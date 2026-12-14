@@ -127,9 +127,9 @@ module Loomy
       # was read. Nothing to attribute.
       raise EncodeError.new(target, e.message)
     rescue Vips::Error => e
-      path = sources.undecodable_path
+      source = sources.undecodable_source
 
-      raise InvalidSource.new(path, e.message) if path
+      raise InvalidSource.new(source, e.message) if source
 
       raise EncodeError.new(target, e.message)
     end

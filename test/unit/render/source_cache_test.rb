@@ -92,4 +92,25 @@ class SourceCacheTest < Minitest::Test
     @sources.oriented(BASE).avg
     @sources.oriented(BASE).avg
   end
+
+  # An image is the caller's handle; nothing about it is reopened or changed.
+  def test_an_opened_image_is_used_as_given
+    image = Vips::Image.new_from_file(BASE)
+
+    assert_same image, @sources.oriented(image)
+    assert_equal [500, 500], @sources.dimensions(image)
+  end
+
+  def test_an_opened_image_still_has_its_orientation_applied
+    assert_equal [100, 200], @sources.dimensions(Vips::Image.new_from_file(ROTATED))
+  end
+
+  def test_a_broken_stream_is_found_by_reading_its_own_handle_again
+    bytes = File.binread(BASE)
+    stream = Vips::Source.new_from_memory(bytes.byteslice(0, bytes.bytesize / 2))
+    @sources.dimensions(BASE)
+    @sources.dimensions(stream)
+
+    assert_same stream, @sources.undecodable_source
+  end
 end

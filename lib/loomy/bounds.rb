@@ -14,6 +14,8 @@ module Loomy
 
       new(*numbers)
     end
+
+    def size = [width, height]
   end
 
   # What a value that Bounds.region refuses is told it should have been.

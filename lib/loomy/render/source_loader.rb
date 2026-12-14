@@ -105,7 +105,10 @@ module Loomy
         [width, options]
       end
 
-      def shrink_on_load?(path) = SHRINK_ON_LOAD.include?(@sources.loader_name(path))
+      # Only a path can be opened a second time at a reduced size. A stream or an
+      # image was opened once, by the cache or by the caller, so it is decoded in
+      # full and resized like any format without the shortcut.
+      def shrink_on_load?(source) = SourceRef.path?(source) && SHRINK_ON_LOAD.include?(@sources.loader_name(source))
 
       def with_alpha(image)
         image.has_alpha? ? image : image.bandjoin(255)

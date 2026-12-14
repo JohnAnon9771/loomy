@@ -143,11 +143,11 @@ module Loomy
       def cropped_intrinsic(node)
         crop = node.crop
         width, height = @sources.dimensions(node.source)
-        return [crop.width, crop.height] if crop.x + crop.width <= width && crop.y + crop.height <= height
+        return crop.size if crop.x + crop.width <= width && crop.y + crop.height <= height
 
         raise LayoutError,
               "crop: #{crop.to_h.values_at(:x, :y, :width, :height).inspect} runs outside " \
-              "#{node.source} (#{width}x#{height} upright)"
+              "#{Render::SourceRef.describe(node.source)} (#{width}x#{height} upright)"
       end
 
       # Applies the declared width/height and fit to an intrinsic size.

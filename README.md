@@ -76,6 +76,24 @@ end
 buffer = image.write_to_buffer(".png")
 ```
 
+#### Sources that are not files
+
+`layer` takes a path, a `Vips::Source` or a `Vips::Image`. A `Vips::Source` is opened once, by Loomy, at whatever access mode the render needs; an image is used exactly as you opened it.
+
+The case this exists for is an image still downloading. libvips parses the header as soon as its bytes arrive, so layout runs straight away, and the decode then keeps pace with the download instead of starting after it. What that saves is at most the shorter of the two: a 40 MB PNG arriving at 100 MB/s hides ~170 ms of decode behind 400 ms of download, while a 1 MB one has only ~10 ms of download to hide anything behind.
+
+```ruby
+source = Vips::SourceCustom.new
+source.on_read { |length| body.read(length) || "" }   # "" means end of stream
+
+Loomy.to_blob(".jpg", size: [2000, 2000]) do
+  layer "shirt.jpg"
+  layer source, width: 800, x: 600, y: 500, blend: :multiply
+end
+```
+
+Either can be read only once, so neither is shrunk on load (a JPEG from a path is decoded straight to the reduced size; from a stream it is decoded in full and resized), and an image you open yourself keeps your `access:` and `fail_on:` — opened `:sequential`, it can be drawn only once. A source that fails to decode raises `InvalidSource` like a file does, with `#source` holding the object you passed.
+
 #### Canvas options
 
 These describe the canvas itself. Every *other* option is forwarded to libvips as a write option (`quality:`, `compression:`, …), and all three entry points split them on the same list, so what `generate` honours `render` and `to_blob` honour too.
@@ -335,6 +353,9 @@ Reproduce them yourself — the benchmark is in the repository, and the numbers 
 | 2 layers, 1024×1024                           |  91 img/s  |
 | 3 layers, 4200×4800                           | 6.5 img/s  |
 | Trim a 2000px source to its 500px of content  | 6.6 img/s  |
+| 4200×4800 noisy PNG art → 800 px → JPEG¹      | 3.5 img/s  |
+
+¹ With libvips' operation cache off, as a request for an art the process has not seen yet: the cache would otherwise keep the decoded PNG and skip its ~175 ms decode from the second render on. The flat-colour sources above decode in a few milliseconds, which hides what a real art costs.
 
 > An earlier version of this table reported "~70 img/s simple" and "~60 img/s complex (5+ layers + effects)". The benchmark behind those numbers passed `blur:` and `grayscale:` as keyword arguments, which are not how effects are declared — they landed in the property hash and were ignored, so the "with effects" figure was measured with no effects applied.
 
@@ -344,12 +365,29 @@ Reproduce them yourself — the benchmark is in the repository, and the numbers 
 reads exactly once can be streamed rather than decoded whole. Two layers over a
 4200×4800 source grow RSS by **+69 MB** across five renders in one process,
 against **+142 MB** for the same image built with `generate` and written by
-hand. It costs nothing in throughput, which is why the table above cannot see
-it — `bundle exec ruby bench.rb` reports both.
+hand. `bundle exec ruby bench.rb` reports both.
 
-A source keeps random access when it is read more than once — behind two layers,
-or behind a layer and an effect map — or when it carries `trim:` or sits under a
-`displace`. `generate` hands the image back for you to read whenever and however
+Whether streaming costs time depends on the source and on the cores libvips may
+use. At its own size, nothing. Scaled down, the loader reduces with
+`thumbnail_image`, which premultiplies in float at full resolution: over a
+source decoded whole libvips spreads that across its threads, and over a stream
+it cannot. For the art in the table above, best of 7 with the cache off:
+
+| `VIPS_CONCURRENCY` | Streamed        | Decoded whole   |
+| :----------------- | --------------: | --------------: |
+| 1                  | 312 ms (316 CPU) | 365 ms (370 CPU) |
+| 2                  | 285 ms (323 CPU) | 275 ms (377 CPU) |
+| all cores          | 284 ms (389 CPU) | 226 ms (508 CPU) |
+
+Decoded whole, the art comes out faster only on an otherwise idle machine,
+always costs more CPU, and holds ~80 MB of pixels until Ruby collects the image
+that points at it — Ruby cannot see that memory to know it should hurry, and
+five such renders grow RSS by +265 MB instead of +135 MB. A server already
+rendering in parallel gets less throughput out of it, so Loomy streams.
+
+A source keeps random access when it is read more than once — behind two
+layers, or behind a layer and an effect map — or when it carries `trim:` or sits
+under a `displace`. `generate` hands the image back for you to read whenever and however
 often you like, so it streams nothing.
 
 ## 🗺 Roadmap
@@ -424,7 +462,7 @@ Every error also answers `#code` with a stable symbol — `:invalid_source`, `:e
 | Class | `#code` | Raised when |
 | --- | --- | --- |
 | `SourceNotFound` | `:source_not_found` | the file does not exist or cannot be read |
-| `InvalidSource` | `:invalid_source` | the file opens but holds no image libvips can decode |
+| `InvalidSource` | `:invalid_source` | the file or stream opens but holds no image libvips can decode. `#source` is what the layer was given; `#path` is that only when it was a path |
 | `InvalidColor` | `:invalid_color` | a colour value could not be parsed |
 | `UnknownStyle` | `:unknown_style` | `use :name` names a style never defined |
 | `UnknownProperty` | `:unknown_property` | the node has no such property |
