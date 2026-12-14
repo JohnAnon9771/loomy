@@ -199,6 +199,14 @@ Restructure of the rendering pipeline. The public API — `Loomy.render`,
 
 ### Fixed
 
+- A `:contain` layer could be drawn at a slightly different scale than layout
+  measured. Layout contains the source into its declared box and rounds the
+  result; the loader then contained the source again into that rounded frame,
+  which can make the other axis bind: 4200x4800 into `width: 1091, height:
+  1246` is scale 0.25958 and a 1090x1246 frame, but into 1090x1246 it is
+  0.25952. The frame was right and the art inside it 0.02% small, enough to
+  shift fine detail by a fraction of a pixel. The loader now resamples from
+  the declared box.
 - A text layer with a `width:` had a frame bigger than the pixels it drew (#34).
   Layout wrapped the text at that width and then contained the wrapped size
   into it, as if the glyphs had been scaled to fill it; the renderer never

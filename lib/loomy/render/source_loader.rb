@@ -18,7 +18,13 @@ module Loomy
       # Loaders that can decode straight to a reduced size. For everything else
       # `thumbnail(path, ...)` decodes in full anyway and then costs ~2x more
       # than decoding and resizing by hand (measured on PNG and TIFF), so the
-      # choice is worth making per format. Both paths are pixel-identical.
+      # choice is worth making per format.
+      #
+      # Kept for WebP although its pixels differ: libwebp shrinks with its own
+      # box rescaler, not libvips' lanczos, and on fine detail a 4200x4800 art
+      # reduced to 325x371 differs by MSE 10.7 (max 62) from decoding in full,
+      # where JPEG's DCT scaling stays within 0.04. Decoding a WebP in full
+      # costs ~2.3x the time and ~3x the peak memory, which is not worth it.
       SHRINK_ON_LOAD = %w[jpegload webpload heifload jxlload pdfload svgload].freeze
 
       def initialize(sources)
@@ -72,25 +78,27 @@ module Loomy
         # counts as a decodable source. Without that, the shrink-on-load formats
         # -- which is most of what arrives from a browser -- would be the only
         # ones a truncated file got through.
-        if shrink_on_load?(path)
-          Vips::Image.thumbnail(path.to_s, target.width || NO_LIMIT,
-                                fail_on: SourceCache::FAIL_ON, **thumbnail_options(target))
-        else
-          image.thumbnail_image(target.width || NO_LIMIT, **thumbnail_options(target))
-        end
+        return resize(image, target) unless shrink_on_load?(path)
+
+        width, options = thumbnail_arguments(target)
+        Vips::Image.thumbnail(path.to_s, width, fail_on: SourceCache::FAIL_ON, **options)
       end
 
       def resize(image, target)
         return image unless target.resize?(image)
 
-        image.thumbnail_image(target.width || NO_LIMIT, **thumbnail_options(target))
+        width, options = thumbnail_arguments(target)
+        image.thumbnail_image(width, **options)
       end
 
-      def thumbnail_options(target)
-        options = { height: target.height || NO_LIMIT, size: SIZING.fetch(target.fit, :both) }
+      # Resamples into the box layout contained into, not the rounded frame, so
+      # the scale is layout's; see Target.
+      def thumbnail_arguments(target)
+        width, height = target.resample_box.map { |length| length || NO_LIMIT }
+        options = { height: height, size: SIZING.fetch(target.fit, :both) }
         options[:crop] = :centre if target.fit == :cover
 
-        options
+        [width, options]
       end
 
       def shrink_on_load?(path) = SHRINK_ON_LOAD.include?(@sources.loader_name(path))

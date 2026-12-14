@@ -35,13 +35,19 @@ module Loomy
         @sources = sources
         @frames = {}
         @texts = {}
+        @boxes = {}
       end
 
-      # => [{node => Frame}, [canvas_width, canvas_height], {node => Sources::Text}]
+      # => [{node => Frame}, [canvas_width, canvas_height], {node => Sources::Text},
+      #     {node => [box_width, box_height]}]
+      #
+      # The last is the declared box of each file layer, nil on an unconstrained
+      # axis. A :contain frame is that box's contain size rounded, and the
+      # loader needs the box itself to keep the scale; see Render::Target.
       def call(canvas)
         size = measure(canvas, [canvas.width, canvas.height])
 
-        [@frames, size, @texts]
+        [@frames, size, @texts, @boxes]
       end
 
       private
@@ -95,10 +101,9 @@ module Loomy
       end
 
       def measure_scaled(node, box)
-        width  = declared(node, :width, box[0])
-        height = declared(node, :height, box[1])
+        declared_box = @boxes[node] = [declared(node, :width, box[0]), declared(node, :height, box[1])]
 
-        fit_size(file_intrinsic(node), width, height, node.fit, box)
+        fit_size(file_intrinsic(node), *declared_box, node.fit, box)
       end
 
       # Exactly what pango sets. Running the wrapped size through a fit, as a

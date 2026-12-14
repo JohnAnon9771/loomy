@@ -11,18 +11,20 @@ module Loomy
     class Renderer < AST::Visitor
       MM_PER_INCH = 25.4
 
-      # `texts` is layout's own text sources, drawn as measured; see Layout::Engine.
-      def initialize(frames:, canvas_size:, loader:, effects:, texts: {}, premultiplied: false)
+      # `texts` is layout's own text sources, drawn as measured, and `boxes` the
+      # box each :contain file layer was scaled into; see Layout::Engine.
+      def initialize(frames:, canvas_size:, loader:, effects:, texts: {}, boxes: {})
         super()
         @frames = frames
         @texts = texts
+        @boxes = boxes
         @canvas_size = canvas_size
         @loader = loader
         @effects = effects
-        @premultiplied = premultiplied
       end
 
       def call(canvas)
+        @premultiplied = canvas.premultiplied
         image = flattened(visit(canvas), canvas.background)
         with_dpi(image, canvas.dpi)
       end
@@ -104,7 +106,7 @@ module Loomy
       end
 
       def file_image(node, frame)
-        target = Target.new(width: frame.width, height: frame.height, fit: load_fit(node))
+        target = Target.new(width: frame.width, height: frame.height, fit: load_fit(node), box: @boxes[node])
 
         return @loader.load_cropped(node.source, target, node.crop) if node.crop
         return @loader.load_trimmed(node.source, target, node.trim) if node.trim
