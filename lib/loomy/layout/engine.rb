@@ -124,11 +124,25 @@ module Loomy
       end
 
       def file_intrinsic(node)
+        return cropped_intrinsic(node) if node.crop
         return @sources.dimensions(node.source) unless node.trim
 
         _left, _top, trim_width, trim_height = @sources.trim_bounds(node.source, node.trim)
 
         [trim_width, trim_height]
+      end
+
+      # The region has to lie inside the upright source: a crop that runs off
+      # the edge would come back smaller than declared, and every size layout
+      # derived from it would be wrong with nothing said.
+      def cropped_intrinsic(node)
+        crop = node.crop
+        width, height = @sources.dimensions(node.source)
+        return [crop.width, crop.height] if crop.x + crop.width <= width && crop.y + crop.height <= height
+
+        raise LayoutError,
+              "crop: #{crop.to_h.values_at(:x, :y, :width, :height).inspect} runs outside " \
+              "#{node.source} (#{width}x#{height} upright)"
       end
 
       # Applies the declared width/height and fit to an intrinsic size.

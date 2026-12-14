@@ -28,6 +28,11 @@ module Loomy
       def fit  = properties[:fit]
       def trim = properties[:trim]
 
+      # The region of the source to draw, as a Bounds in the upright source's
+      # pixels, or nil for all of it. Declared as a Bounds or as
+      # [x, y, width, height]; the DSL has already checked the shape.
+      def crop = properties[:crop] && Bounds.region(properties[:crop])
+
       def accept(visitor) = visitor.visit_layer(self)
     end
   end

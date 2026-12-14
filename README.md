@@ -234,6 +234,16 @@ bounds = bounds_of "art.png", :alpha   # => Loomy::Bounds(x:, y:, width:, height
 
 Trimming is a full pixel scan, paid once per source per mode. It is also why a trimmed source cannot be streamed — see *Performance*.
 
+`crop:` cuts out a region you name instead of one Loomy finds, as `[x, y, width, height]` or a `Loomy::Bounds`, in the pixels of the upright source (after any EXIF orientation). Like `trim:`, it happens first: the region is the layer's natural size, and `width:`, `height:` and `fit:` apply to it.
+
+```ruby
+layer "photo.jpg", crop: [100, 50, 400, 300]                 # a 400x300 window, drawn at 400x300
+layer "photo.jpg", crop: [100, 50, 400, 300], width: 200     # the same window, scaled to 200x150
+layer "art.png",   crop: bounds_of("art.png", :alpha)        # trim: :alpha, spelled out
+```
+
+A region that runs outside the source raises `Loomy::LayoutError`; a malformed one, a crop on a solid, gradient or text layer, and a crop alongside `trim:` raise `Loomy::InvalidValue`. A crop needs no scan, so unlike a trim it does not stop the source from streaming.
+
 #### Where a node lands
 
 `bounds_of` answers for a file; `Loomy.measure` answers for the declaration, after fit, trim, alignment and stacking have all been applied. Give a node a `name:` and it reports that node's frame in canvas coordinates, without rendering (layout reads image headers only):

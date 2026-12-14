@@ -45,6 +45,14 @@ module Loomy
         end
       end
 
+      # A declared region of the image, then scaled to the target. Unlike trim
+      # it needs no scan, so it can still stream; it does give up shrink-on-load,
+      # which cannot decode just part of a file.
+      def load_cropped(path, target, crop)
+        @images[[path, :cropped, crop, target]] ||=
+          resize(read(path, Target.natural).crop(crop.x, crop.y, crop.width, crop.height), target)
+      end
+
       # An effect map scaled to cover the image it modulates.
       #
       # Not `load`: a map's bands are read positionally -- the first drives x
