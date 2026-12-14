@@ -14,6 +14,16 @@ Restructure of the rendering pipeline. The public API — `Loomy.render`,
 
 ### Added
 
+- `layer` takes a `Vips::Source` or a `Vips::Image` as well as a path, so a
+  composition can start from an image that is still downloading. libvips
+  parses the header as soon as its bytes arrive, so layout runs at once and
+  the decode keeps pace with the download instead of following it. A source
+  is opened once by the cache, at the access mode the render needs; an image
+  is used as the caller opened it. Neither can be read again, so neither is
+  shrunk on load, and when a write fails the stream's own handle is read a
+  second time to tell a broken source from a refused write. A decode failure
+  is still `InvalidSource`: `#source` is what the layer was given, and `#path`
+  is that only when it was a path.
 - `background:` as a canvas option: an opaque colour the finished image is
   flattened onto, so it comes out with three bands instead of four. Every
   render composites onto a transparent canvas, so before this a JPEG written
@@ -183,6 +193,17 @@ Restructure of the rendering pipeline. The public API — `Loomy.render`,
   displacement; anything else keeps random access, because a streamed source
   read a second time fails outright. `generate` hands the image back for the
   caller to read as often as it likes, so it streams nothing.
+- A source layout draws smaller than its own pixels is decoded whole even by
+  `render` and `to_blob`. Layout reports which ones it scaled down, and the
+  pipeline takes streaming back before a pixel is read: `thumbnail_image`
+  premultiplies in float at full resolution, and over a streamed source libvips
+  runs it markedly slower. A noisy 4200x4800 PNG art reduced to 800 px and
+  written as JPEG goes from 283 ms to 236 ms, and five such renders grow RSS by
+  +265 MB instead of +135 MB until Ruby collects the decoded copies (+188 MB if
+  it does after each). `VIPS_DISC_THRESHOLD` below the decoded size gets the
+  memory back at the same speed; the README's *Peak memory* has the trade-off.
+  `bench.rb` gains that art, rendered with libvips' operation cache off, since
+  flat-colour sources decode in a few ms and hid the cost.
 - `contrast:` pivots around mid-grey instead of being a second brightness. The
   two factors were folded into one gain — `linear([contrast * brightness], [0])`
   — so `contrast: 2.0` rendered exactly like `brightness: 2.0`, and

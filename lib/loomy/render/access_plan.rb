@@ -36,9 +36,9 @@ module Loomy
     # source the render scales down. The loader does that with thumbnail_image,
     # which premultiplies in float at full resolution, and libvips runs it
     # markedly slower fed by a :sequential handle than over a source decoded
-    # whole -- on a large PNG art, enough to cost the render a quarter of its
-    # time. Streaming such a source buys memory with latency, and Loomy takes
-    # the latency; the README's *Peak memory* has both sides measured. Layout
+    # whole -- on a large PNG art, enough to add a fifth to the render's time.
+    # Streaming such a source buys memory with latency, and Loomy takes the
+    # latency; the README's *Peak memory* has both sides measured. Layout
     # reports which sources it scaled down, and the pipeline withdraws them
     # before the render reads a pixel; see SourceCache#withdraw_streaming.
     class AccessPlan
