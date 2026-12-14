@@ -68,6 +68,10 @@ module Loomy
         @images[[path, :map, target]] ||= resize(@sources.oriented(path), target)
       end
 
+      # True when the source has no alpha band: whatever is loaded from it is
+      # opaque, without reading a pixel.
+      def opaque?(path) = !@sources.oriented(path).has_alpha?
+
       private
 
       def read(path, target)

@@ -21,6 +21,7 @@ module Loomy
         @canvas_size = canvas_size
         @loader = loader
         @effects = effects
+        @opaque_base = OpaqueBase.new(loader)
       end
 
       def call(canvas)
@@ -30,13 +31,13 @@ module Loomy
       end
 
       def visit_canvas(node)
-        composite(node, *@canvas_size)
+        composite(node, @canvas_size)
       end
 
       def visit_group(node)
         frame = @frames.fetch(node)
 
-        @effects.apply(composite(node, frame.width, frame.height), node.effects)
+        @effects.apply(composite(node, [frame.width, frame.height]), node.effects)
       end
       alias visit_stack visit_group
 
@@ -59,15 +60,18 @@ module Loomy
       # composite and its parent, and on_colour_bands splits alpha off assuming
       # straight colour, so adjust_color and relight on a group operate on
       # premultiplied colour. That follows from the option existing at all.
-      def composite(node, width, height)
-        placed = node.children.map do |child|
-          frame = @frames.fetch(child)
-          image = srgb(fade(visit(child), child.opacity))
+      def composite(node, size)
+        placed = node.children.map { |child| place(child) }
+        background = @opaque_base.take(node, placed, size) || Compositor.transparent(*size)
 
-          Compositor::Placed.new(image: image, blend: child.blend_mode, x: frame.x, y: frame.y)
-        end
+        Compositor.render(placed, background, premultiplied: @premultiplied)
+      end
 
-        Compositor.render(placed, width, height, premultiplied: @premultiplied)
+      def place(child)
+        frame = @frames.fetch(child)
+        image = srgb(fade(visit(child), child.opacity))
+
+        Compositor::Placed.new(image: image, blend: child.blend_mode, x: frame.x, y: frame.y)
       end
 
       # Scales a node's alpha where it meets its parent, which is what makes one

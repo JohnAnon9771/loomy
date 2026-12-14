@@ -150,6 +150,12 @@ Restructure of the rendering pipeline. The public API — `Loomy.render`,
 
 ### Changed
 
+- An opaque file layer that covers the whole canvas (or group) at its origin,
+  with `over`, no opacity and no effects, is composed onto directly instead
+  of first being composited over a transparent background. The pixels are
+  identical; the whole-canvas pass is saved. Re-encoding an 800x820 JPEG as
+  WebP goes from 37.5 to 27.9 ms. Opacity is read from the source's header,
+  so a source with an alpha band never qualifies, even when fully opaque.
 - AST nodes are immutable. Rendering used to write layout results into the
   property hash it shared by reference with the AST, so rendering a tree twice
   gave different output.

@@ -224,5 +224,6 @@ class RegressionTest < Minitest::Test
     end
 
     def load_map(path, target) = @loader.load_map(path, target)
+    def opaque?(path) = @loader.opaque?(path)
   end
 end
