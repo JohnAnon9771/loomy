@@ -45,6 +45,23 @@ TRIM_SOURCE = build_asset('trim_2000_with_500_content.png') do
   content.embed(750, 750, 2000, 2000, extend: :background, background: [0, 0, 0, 0])
 end
 
+# A print art as it arrives: transparent margins around noisy content. Flat
+# colour, like the assets above, deflates to almost nothing and decodes faster
+# than any real art, which hides the cost the pyramid exists to remove.
+ART = build_asset('art_4200x4800.png') do
+  noise = Vips::Image.gaussnoise(4200, 4800, sigma: 40, mean: 128)
+  rgb = Vips::Image.bandjoin([noise.gaussblur(3), noise.rot180.gaussblur(6), noise.flip(:horizontal).gaussblur(2)])
+  xy = Vips::Image.xyz(4200, 4800)
+  dx = (xy.extract_band(0) - 2100) / 1764.0
+  dy = (xy.extract_band(1) - 2400) / 1920.0
+  alpha = (((dx * dx) + (dy * dy))**0.5).linear(-2000, 2000)
+
+  rgb.bandjoin(alpha).cast(:uchar).copy(interpretation: :srgb)
+end
+
+ART_PYRAMID = asset('art_4200x4800.tif')
+Loomy.write_pyramid(ART, ART_PYRAMID) unless File.exist?(ART_PYRAMID)
+
 # libvips is demand-driven: Loomy.generate only assembles the pipeline, it does
 # not compute pixels. Materialising to memory measures the composition engine
 # without folding PNG encode time into the number.
@@ -172,6 +189,30 @@ Benchmark.ips do |x|
       layer BASE_LARGE
       layer TRIM_SOURCE, trim: true, x: 1000, y: 1000
     end
+  end
+
+  x.compare!
+end
+
+puts
+puts '== A 4200x4800 print art placed at 800px, cold (generate + materialize) =='
+
+# libvips' operation cache keeps a decoded source (80 MB here, under its 100 MB
+# default) and hands it to the next iteration, so the PNG would be decoded once
+# for the whole run. That is a render repeating the art it just drew; a stream
+# of different arts decodes every one. Last in the file, so turning the cache
+# off moves no other figure -- the memory runs below are separate processes.
+Vips.cache_set_max(0)
+
+Benchmark.ips do |x|
+  x.config(time: 5, warmup: 2)
+
+  x.report('art from png') do
+    materialize(Loomy.generate(size: [2000, 2000]) { layer ART, width: 800, x: 600, y: 500 })
+  end
+
+  x.report('art from write_pyramid') do
+    materialize(Loomy.generate(size: [2000, 2000]) { layer ART_PYRAMID, width: 800, x: 600, y: 500 })
   end
 
   x.compare!

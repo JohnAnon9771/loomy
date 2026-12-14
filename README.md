@@ -338,6 +338,39 @@ Reproduce them yourself — the benchmark is in the repository, and the numbers 
 
 > An earlier version of this table reported "~70 img/s simple" and "~60 img/s complex (5+ layers + effects)". The benchmark behind those numbers passed `blur:` and `grayscale:` as keyword arguments, which are not how effects are declared — they landed in the property hash and were ignored, so the "with effects" figure was measured with no effects applied.
 
+**Large sources placed small**
+
+PNG has no shrink-on-load: to place a 4200×4800 art at 800px, every render
+decodes all of it, on one thread, and keeps a fraction. When the same source is
+rendered many times — a print art across mockups — convert it once, when it
+arrives:
+
+```ruby
+Loomy.write_pyramid('uploads/art.png', 'arts/art.tif')
+
+Loomy.render('mockup.jpg', size: [2000, 2000], quality: 85) do
+  layer 'photos/shirt.jpg'
+  layer 'arts/art.tif', width: 800, x: 600, y: 500, blend: :multiply
+end
+```
+
+The pyramid is a lossless tiled TIFF holding the source at every halving, and
+the loader reads the level nearest the size layout settled on. On a noisy RGBA
+art that cuts the trip to 800px from 200 ms to 20 ms, and the mockup above from
+295 ms to 37 ms. Conversion takes ~400 ms, mostly the PNG decode every render
+would otherwise repeat, and the file comes out smaller than the PNG. `trim:` and
+`crop:` still read the full-size level, which decodes in parallel tiles at about
+twice the speed of the PNG. `bench.rb` reports the cold case: 3.5 img/s from
+the PNG, 25 img/s from the pyramid.
+
+Cold is the case that matters: libvips' operation cache keeps a decoded source
+of up to 100 MB, so a process rendering the same PNG back to back already skips
+the decode after the first time — until a different art evicts it.
+
+For a mockup the output format matters as much: writing that 2000×2000 canvas
+as PNG adds ~200 ms at the default compression, ~35 ms at `compression: 1`, and
+less again as JPEG.
+
 **Peak memory**
 
 `render` and `to_blob` write the image once and drop it, so a source the tree

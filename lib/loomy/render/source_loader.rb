@@ -21,6 +21,13 @@ module Loomy
       # choice is worth making per format. Both paths are pixel-identical.
       SHRINK_ON_LOAD = %w[jpegload webpload heifload jxlload pdfload svgload].freeze
 
+      # Loaders that shrink on load only when the file holds a pyramid, by
+      # reading the level nearest the target; a flat TIFF would pay the 2x
+      # above, so these are asked per file. Not pixel-identical, unlike the
+      # list above: the level was shrunk when the pyramid was written, and lands
+      # within a few levels of reducing the full image.
+      PYRAMID_LOADERS = %w[tiffload].freeze
+
       def initialize(sources)
         @sources = sources
         @images = {}
@@ -93,7 +100,11 @@ module Loomy
         options
       end
 
-      def shrink_on_load?(path) = SHRINK_ON_LOAD.include?(@sources.loader_name(path))
+      def shrink_on_load?(path)
+        loader = @sources.loader_name(path)
+
+        SHRINK_ON_LOAD.include?(loader) || (PYRAMID_LOADERS.include?(loader) && Pyramid.levelled?(path))
+      end
 
       def with_alpha(image)
         image.has_alpha? ? image : image.bandjoin(255)

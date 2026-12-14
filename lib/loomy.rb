@@ -65,6 +65,22 @@ module Loomy
       raise BackendError.new('Measuring the layout', e.message)
     end
 
+    # Rewrites a source as a tiled TIFF pyramid, for a source that will be
+    # rendered smaller than it is, many times over. PNG has no shrink-on-load,
+    # so every render otherwise decodes the whole file to use a fraction of it:
+    # a 4200x4800 art reaches 800px in 20ms from the pyramid against 200ms from
+    # the PNG. Pay it once, when the source arrives: ~400ms, most of it the
+    # decode every render would otherwise repeat.
+    #
+    # Lossless, and the EXIF orientation is applied on the way, so the file
+    # measures the size it renders at. `options` are tiffsave's, over
+    # Render::Pyramid::WRITE_OPTIONS. Returns the destination.
+    def write_pyramid(source, destination, **options)
+      sources = Render::SourceCache.new
+
+      encoding(destination, sources) { Render::Pyramid.write(sources.oriented(source), destination, **options) }
+    end
+
     def styles
       @styles ||= {}
     end
