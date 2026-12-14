@@ -36,25 +36,18 @@ module Loomy
         @frames = {}
         @texts = {}
         @boxes = {}
-        @downscaled = Set.new
       end
 
       # => [{node => Frame}, [canvas_width, canvas_height], {node => Sources::Text},
-      #     {node => [box_width, box_height]}, Set[source]]
+      #     {node => [box_width, box_height]}]
       #
-      # The fourth is the declared box of each file layer, nil on an
-      # unconstrained axis. A :contain frame is that box's contain size rounded,
-      # and the loader needs the box itself to keep the scale; see
-      # Render::Target.
-      #
-      # The last names every file source drawn smaller than its own pixels --
-      # its crop's or trim's, where it has one -- on either axis. Only layout
-      # knows that before a pixel is read; Render::AccessPlan says why the
-      # render wants to.
+      # The last is the declared box of each file layer, nil on an unconstrained
+      # axis. A :contain frame is that box's contain size rounded, and the
+      # loader needs the box itself to keep the scale; see Render::Target.
       def call(canvas)
         size = measure(canvas, [canvas.width, canvas.height])
 
-        [@frames, size, @texts, @boxes, @downscaled]
+        [@frames, size, @texts, @boxes]
       end
 
       private
@@ -109,11 +102,8 @@ module Loomy
 
       def measure_scaled(node, box)
         declared_box = @boxes[node] = [declared(node, :width, box[0]), declared(node, :height, box[1])]
-        intrinsic = file_intrinsic(node)
 
-        fit_size(intrinsic, *declared_box, node.fit, box).tap do |width, height|
-          @downscaled << node.source if width < intrinsic[0] || height < intrinsic[1]
-        end
+        fit_size(file_intrinsic(node), *declared_box, node.fit, box)
       end
 
       # Exactly what pango sets. Running the wrapped size through a fit, as a

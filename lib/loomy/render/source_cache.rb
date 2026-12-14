@@ -46,21 +46,6 @@ module Loomy
         @streamable.merge(sources - @oriented.keys)
       end
 
-      # Takes streaming back from sources layout has since found a reason to
-      # decode whole; see AccessPlan#downscaled.
-      #
-      # Their handles are dropped and reopened rather than switched, since the
-      # mode is fixed when a handle opens. That is safe only because nothing has
-      # read their pixels yet: layout reads headers, and a source whose pixels
-      # it scans (trim) never streamed. So a path costs a second header parse,
-      # and a Vips::Source rewinds, which libvips allows until the first pixel
-      # is decoded.
-      def withdraw_streaming(sources)
-        withdrawn = @streamable & sources
-        @streamable.subtract(withdrawn)
-        withdrawn.each { |source| @oriented.delete(source) }
-      end
-
       # Natural size. libvips is lazy, so reading it decodes no pixels.
       def dimensions(path)
         image = oriented(path)

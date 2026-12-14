@@ -193,17 +193,9 @@ Restructure of the rendering pipeline. The public API — `Loomy.render`,
   displacement; anything else keeps random access, because a streamed source
   read a second time fails outright. `generate` hands the image back for the
   caller to read as often as it likes, so it streams nothing.
-- A source layout draws smaller than its own pixels is decoded whole even by
-  `render` and `to_blob`. Layout reports which ones it scaled down, and the
-  pipeline takes streaming back before a pixel is read: `thumbnail_image`
-  premultiplies in float at full resolution, and over a streamed source libvips
-  runs it markedly slower. A noisy 4200x4800 PNG art reduced to 800 px and
-  written as JPEG goes from 283 ms to 236 ms, and five such renders grow RSS by
-  +265 MB instead of +135 MB until Ruby collects the decoded copies (+188 MB if
-  it does after each). `VIPS_DISC_THRESHOLD` below the decoded size gets the
-  memory back at the same speed; the README's *Peak memory* has the trade-off.
-  `bench.rb` gains that art, rendered with libvips' operation cache off, since
-  flat-colour sources decode in a few ms and hid the cost.
+- `bench.rb` renders a noisy 4200x4800 PNG art scaled down to 800 px, with
+  libvips' operation cache off. Its flat-colour sources decode in a few ms,
+  which hid what a real art costs: ~175 ms of PNG inflate on one thread.
 - `contrast:` pivots around mid-grey instead of being a second brightness. The
   two factors were folded into one gain — `linear([contrast * brightness], [0])`
   — so `contrast: 2.0` rendered exactly like `brightness: 2.0`, and

@@ -76,37 +76,7 @@ class AccessPlanTest < Minitest::Test
     assert_empty plan
   end
 
-  # The plan allowed it to stream; layout then scaled it down, and the pipeline
-  # took streaming back before a pixel was read. Asked of a stream because a
-  # file's :sequential handle quietly reopens itself for a second pass, and a
-  # stream's cannot: there the second read raises Vips::Error. Two different
-  # reads, because libvips caches an operation's result and a second avg would
-  # never reach the pixels.
-  def test_a_source_layout_scaled_down_is_read_whole_after_all
-    stream = unseekable(File.binread('test/assets/base_large.png'))
-    sources = Loomy::Render::SourceCache.new
-    canvas = Loomy::DSL::PipelineBuilder.new(sources, { size: [200, 200] }) { layer stream, width: 100 }.build
-    canvas = Loomy::AST::Pruner.new(canvas).call
-    sources.allow_streaming(Loomy::Render::AccessPlan.streamable(canvas))
-
-    Loomy::Render::Pipeline.new(canvas, sources).call
-
-    sources.oriented(stream).avg
-    sources.oriented(stream).max
-  end
-
   private
-
-  def unseekable(bytes)
-    offset = 0
-    Vips::SourceCustom.new.tap do |source|
-      source.on_read do |length|
-        piece = bytes.byteslice(offset, length) || ''
-        offset += piece.bytesize
-        piece
-      end
-    end
-  end
 
   def streamable(&)
     sources = Loomy::Render::SourceCache.new

@@ -82,8 +82,8 @@ def rss_mb = `ps -o rss= -p #{Process.pid}`.to_i / 1024.0
 # The first two render the same thing by the two public routes. `render`
 # writes the image once and drops it, so sources the tree reads once are
 # streamed; `generate` hands the image back for the caller to read whenever it
-# likes, so nothing is. The third is the art the render scales down, which is
-# decoded whole even by `to_blob`, because streaming it is slower.
+# likes, so nothing is. The third is a mockup, whose large art `to_blob`
+# streams and scales down.
 RSS_SCENARIOS = {
   'streamed' => lambda {
     Loomy.render(asset('out_rss.png'), size: [4200, 4800]) do

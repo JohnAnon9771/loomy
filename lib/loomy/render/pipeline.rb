@@ -15,13 +15,8 @@ module Loomy
       # #cause keeps the backtrace, which is why BackendError needs no detail of
       # its own. A source failure is already an InvalidSource by now, and that is
       # not a Vips::Error, so it passes through.
-      #
-      # Between the two passes is the one point where every frame is known and
-      # no pixel has been read, which is where a source can still change how
-      # it is read.
       def call
-        frames, canvas_size, texts, boxes, downscaled = Layout::Engine.new(@sources).call(@canvas)
-        @sources.withdraw_streaming(downscaled)
+        frames, canvas_size, texts, boxes = Layout::Engine.new(@sources).call(@canvas)
         loader = SourceLoader.new(@sources)
 
         Renderer.new(
