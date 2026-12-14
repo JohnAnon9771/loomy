@@ -85,6 +85,7 @@ These describe the canvas itself. Every *other* option is forwarded to libvips a
 | `size:` | auto | `[width, height]` in pixels. Omitted, the canvas is sized from the extent of its children. |
 | `dpi:` | none | Resolution written into the output's metadata. |
 | `premultiplied:` | `false` | Tells libvips the images being composited already carry premultiplied alpha. |
+| `background:` | none | An opaque colour the finished image is flattened onto, so it is written without an alpha channel. |
 
 `premultiplied:` exists to reproduce a pipeline that makes that claim — it is not a description of Loomy's own layers, which are straight-alpha. It changes the arithmetic of every composite in the render, nested groups and stacks included, and it is a no-op wherever alpha is 255, so it only shows up when something translucent is blended. See *Known limits* for what it does to the output.
 

@@ -14,6 +14,13 @@ Restructure of the rendering pipeline. The public API — `Loomy.render`,
 
 ### Added
 
+- `background:` as a canvas option: an opaque colour the finished image is
+  flattened onto, so it comes out with three bands instead of four. Every
+  render composites onto a transparent canvas, so before this a JPEG written
+  back out as PNG or WebP always gained an alpha channel it never had. A
+  translucent colour is refused, since flattening onto it would leave alpha
+  behind; a render under `premultiplied:` is unpremultiplied before it is
+  flattened.
 - `crop:` on file layers: a region of the upright source, as `[x, y, width,
   height]` or a `Loomy::Bounds`, cut out before the layer is measured, so
   `width:`, `height:` and `fit:` apply to the region. It is what reproduces a

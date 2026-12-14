@@ -15,7 +15,7 @@ module Loomy
   # It is also the list DSL::PipelineBuilder builds the canvas' properties from,
   # so naming an option here is all a new one needs to reach the tree -- and it
   # cannot reach the saver by accident, which is the divergence #19 was.
-  CANVAS_OPTIONS = %i[size dpi premultiplied].freeze
+  CANVAS_OPTIONS = %i[size dpi premultiplied background].freeze
 
   WRITE_OPTION_ALIASES = {
     quality: :Q
