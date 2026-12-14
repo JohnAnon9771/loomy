@@ -16,7 +16,17 @@ module Loomy
     #
     # Layout has already worked out which of these produces the frame it
     # recorded, so the loader only has to carry it out.
-    Target = Data.define(:width, :height, :fit) do
+    #
+    # `box` is the declared box the frame was derived from, nil on an
+    # unconstrained axis. Under :contain the frame is that box's contain size
+    # *rounded*, and containing into the rounded size again can pick the other
+    # axis and so a different scale: 4200x4800 into 1091x1246 is scale 0.25958
+    # and 1090x1246, but into 1090x1246 it is 0.25952. Same size, art drawn
+    # 0.02% smaller, and fine detail visibly off. Resampling from the box keeps
+    # layout's scale.
+    Target = Data.define(:width, :height, :fit, :box) do
+      def initialize(width:, height:, fit:, box: nil) = super
+
       # The source at its own size, unmodified.
       def self.natural = new(width: nil, height: nil, fit: :contain)
 
@@ -30,6 +40,10 @@ module Loomy
 
         (width && width != image.width) || (height && height != image.height)
       end
+
+      # The box to resample into: the declared one under :contain, so the scale
+      # is layout's, and the frame itself otherwise.
+      def resample_box = (fit == :contain && box) || [width, height]
     end
   end
 end

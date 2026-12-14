@@ -150,6 +150,12 @@ Restructure of the rendering pipeline. The public API — `Loomy.render`,
 
 ### Changed
 
+- An opaque file layer that covers the whole canvas (or group) at its origin,
+  with `over`, no opacity and no effects, is composed onto directly instead
+  of first being composited over a transparent background. The pixels are
+  identical; the whole-canvas pass is saved. Re-encoding an 800x820 JPEG as
+  WebP goes from 37.5 to 27.9 ms. Opacity is read from the source's header,
+  so a source with an alpha band never qualifies, even when fully opaque.
 - AST nodes are immutable. Rendering used to write layout results into the
   property hash it shared by reference with the AST, so rendering a tree twice
   gave different output.
@@ -199,6 +205,14 @@ Restructure of the rendering pipeline. The public API — `Loomy.render`,
 
 ### Fixed
 
+- A `:contain` layer could be drawn at a slightly different scale than layout
+  measured. Layout contains the source into its declared box and rounds the
+  result; the loader then contained the source again into that rounded frame,
+  which can make the other axis bind: 4200x4800 into `width: 1091, height:
+  1246` is scale 0.25958 and a 1090x1246 frame, but into 1090x1246 it is
+  0.25952. The frame was right and the art inside it 0.02% small, enough to
+  shift fine detail by a fraction of a pixel. The loader now resamples from
+  the declared box.
 - A text layer with a `width:` had a frame bigger than the pixels it drew (#34).
   Layout wrapped the text at that width and then contained the wrapped size
   into it, as if the glyphs had been scaled to fill it; the renderer never
