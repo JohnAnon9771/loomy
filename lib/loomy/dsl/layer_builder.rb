@@ -8,7 +8,7 @@ module Loomy
       include Effects
 
       # Geometry and composition.
-      property :x, :y, :width, :height, :fit, :blend, :trim, :opacity
+      property :x, :y, :width, :height, :fit, :blend, :trim, :crop, :opacity
 
       # What Loomy.measure reports this node's frame under.
       property :name
@@ -26,6 +26,10 @@ module Loomy
       TEXT_HEIGHT_EXPECTED = 'none: a text layer is as tall as its lines, and width: sets where they break'
       TEXT_FIT_EXPECTED = ':contain: text is drawn at its font size, never scaled into a box'
 
+      # What `crop:` is refused with where it cannot apply; see #refuse_a_crop!.
+      CROP_SOURCE_EXPECTED = 'none: only a file has pixels of its own to crop'
+      CROP_TRIM_EXPECTED = 'none alongside trim:, which already decides the region; use one or the other'
+
       # Shorthand for offset_x/offset_y, taking either one value for both axes
       # or a [x, y] pair.
       def offset(value)
@@ -38,12 +42,33 @@ module Loomy
       # source a layer draws is AST::Layer's decision and a copy of it here
       # could drift.
       def build
-        super.tap { |layer| refuse_a_text_box!(layer) if layer.source_type == :text }
+        super.tap do |layer|
+          refuse_a_text_box!(layer) if layer.source_type == :text
+          refuse_a_crop!(layer) if layer.properties.key?(:crop)
+        end
       end
 
       private
 
       def node_class = AST::Layer
+
+      # A crop names a region of a file's own pixels. Solids, gradients and text
+      # have none, and trim: picks its own region, so either pairing would leave
+      # one of the two declarations silently ignored. Whether the region fits
+      # inside the source is layout's question: it is the first to know the size.
+      #
+      # Checked here rather than in Vocabulary because all three refusals are
+      # about the same property and read better side by side.
+      def refuse_a_crop!(layer)
+        declared = layer.properties[:crop]
+        raise InvalidValue.new(:crop, declared, Bounds::REGION_EXPECTED, 'layer') unless layer.crop
+
+        kind = layer.source_type
+        raise InvalidValue.new(:crop, layer.crop, CROP_SOURCE_EXPECTED, "#{kind} layer") unless kind == :file
+        return unless layer.trim
+
+        raise InvalidValue.new(:crop, layer.crop, CROP_TRIM_EXPECTED, 'layer')
+      end
 
       # A text layer is drawn at its font size and is as big as the lines pango
       # sets, so it has no box to be scaled into: `width:` is where the lines

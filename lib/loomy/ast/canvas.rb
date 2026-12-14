@@ -9,6 +9,10 @@ module Loomy
       def height = properties[:size]&.at(1)
       def dpi    = properties[:dpi]
 
+      # An opaque colour the finished image is flattened onto, or nil to keep
+      # the alpha channel.
+      def background = properties[:background]
+
       # Whether every image in this render already carries premultiplied alpha.
       # Defaulted here rather than left nil because it reaches libvips as a
       # gboolean, which has no third state.

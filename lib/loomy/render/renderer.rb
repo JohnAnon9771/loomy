@@ -23,7 +23,7 @@ module Loomy
       end
 
       def call(canvas)
-        image = visit(canvas)
+        image = flattened(visit(canvas), canvas.background)
         with_dpi(image, canvas.dpi)
       end
 
@@ -106,7 +106,10 @@ module Loomy
       def file_image(node, frame)
         target = Target.new(width: frame.width, height: frame.height, fit: load_fit(node))
 
-        node.trim ? @loader.load_trimmed(node.source, target, node.trim) : @loader.load(node.source, target)
+        return @loader.load_cropped(node.source, target, node.crop) if node.crop
+        return @loader.load_trimmed(node.source, target, node.trim) if node.trim
+
+        @loader.load(node.source, target)
       end
 
       # Layout committed to frame.width x frame.height, so the loader has to hit
@@ -132,6 +135,16 @@ module Loomy
       end
 
       # libvips stores resolution in pixels per millimetre.
+      # flatten reads its input as straight alpha, so a render that composited
+      # under `premultiplied:` is unpremultiplied first; otherwise its partly
+      # transparent pixels would take the background twice over.
+      def flattened(image, background)
+        return image unless background
+
+        image = image.unpremultiply.cast(:uchar) if @premultiplied
+        image.flatten(background: Color.new(background).to_rgb)
+      end
+
       def with_dpi(image, dpi)
         return image unless dpi
 

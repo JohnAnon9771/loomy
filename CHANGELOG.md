@@ -14,6 +14,21 @@ Restructure of the rendering pipeline. The public API — `Loomy.render`,
 
 ### Added
 
+- `background:` as a canvas option: an opaque colour the finished image is
+  flattened onto, so it comes out with three bands instead of four. Every
+  render composites onto a transparent canvas, so before this a JPEG written
+  back out as PNG or WebP always gained an alpha channel it never had. A
+  translucent colour is refused, since flattening onto it would leave alpha
+  behind; a render under `premultiplied:` is unpremultiplied before it is
+  flattened.
+- `crop:` on file layers: a region of the upright source, as `[x, y, width,
+  height]` or a `Loomy::Bounds`, cut out before the layer is measured, so
+  `width:`, `height:` and `fit:` apply to the region. It is what reproduces a
+  centre crop at the source's own scale, which no `fit:` can express: `:cover`
+  scales the whole image first. A region running off the source raises
+  `LayoutError` rather than coming back smaller than declared; a crop on a
+  source with no pixels of its own, or alongside `trim:`, is refused where it
+  is declared. Unlike trim it needs no scan, so the source can still stream.
 - `Loomy.measure` and a `name:` property on layers, groups and stacks. It lays a
   declaration out without rendering and returns each named node's frame in
   canvas coordinates, after fit, trim, alignment and stacking. Before this, the
