@@ -240,7 +240,34 @@ class LayoutEngineTest < Minitest::Test
     assert_equal [190, 250], layer_frames(frames).map(&:y)
   end
 
+  # ---- which sources are scaled down ----------------------------------------
+
+  def test_a_source_drawn_smaller_on_either_axis_is_downscaled
+    assert_equal([SQUARE].to_set, downscaled { layer SQUARE, width: 100 })
+    assert_equal([SQUARE].to_set, downscaled { layer SQUARE, width: 300, height: 100, fit: :stretch })
+  end
+
+  def test_a_source_at_its_own_size_or_larger_is_not
+    assert_empty(downscaled { layer SQUARE })
+    assert_empty(downscaled { layer SQUARE, width: 300 })
+  end
+
+  # A crop or a trim is resampled from its region, so the region is what the
+  # frame is compared against: 100px of it drawn at 100px is not scaled at all.
+  def test_a_crop_is_compared_against_its_region
+    assert_empty(downscaled { layer SQUARE, crop: [0, 0, 100, 100], width: 100 })
+    assert_equal([SQUARE].to_set, downscaled { layer SQUARE, crop: [0, 0, 100, 100], width: 50 })
+  end
+
+  def test_a_trim_is_compared_against_its_content
+    assert_empty(downscaled { layer 'test/assets/trim_test_source.png', trim: true })
+  end
+
   private
+
+  def downscaled(&)
+    layout(size: [400, 400], &).last
+  end
 
   def layout(**options, &)
     sources = Loomy::Render::SourceCache.new

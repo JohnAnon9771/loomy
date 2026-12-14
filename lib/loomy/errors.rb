@@ -58,12 +58,19 @@ module Loomy
   # truncated part-way, or not an image at all. Separate from SourceNotFound
   # because they are different answers: nothing to read there, against something
   # to read that is not a usable image.
+  #
+  # The source can be a stream or an image rather than a file, so `source` is
+  # whatever the layer was given and `path` is that only when it was a path.
   class InvalidSource < DeclarationError
-    attr_reader :path
+    attr_reader :source
 
-    def initialize(path, detail = nil)
-      @path = path
-      super(Error.with_vips_detail("Cannot decode image source: #{path.inspect}", detail))
+    def initialize(source, detail = nil)
+      @source = source
+      super(Error.with_vips_detail("Cannot decode image source: #{Render::SourceRef.describe(source)}", detail))
+    end
+
+    def path
+      source if Render::SourceRef.path?(source)
     end
 
     def code = :invalid_source

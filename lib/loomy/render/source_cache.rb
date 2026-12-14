@@ -41,8 +41,24 @@ module Loomy
       # Opt-in, because getting it wrong is a hard error rather than a slow
       # render: anything not named here keeps random access. Already-open
       # sources are dropped, since a handle cannot change mode after the fact.
-      def allow_streaming(paths)
-        @streamable.merge(paths - @oriented.keys)
+      # A Vips::Image is the caller's handle, so whatever its mode is stays.
+      def allow_streaming(sources)
+        @streamable.merge(sources - @oriented.keys)
+      end
+
+      # Takes streaming back from sources layout has since found a reason to
+      # decode whole; see AccessPlan#downscaled.
+      #
+      # Their handles are dropped and reopened rather than switched, since the
+      # mode is fixed when a handle opens. That is safe only because nothing has
+      # read their pixels yet: layout reads headers, and a source whose pixels
+      # it scans (trim) never streamed. So a path costs a second header parse,
+      # and a Vips::Source rewinds, which libvips allows until the first pixel
+      # is decoded.
+      def withdraw_streaming(sources)
+        withdrawn = @streamable & sources
+        @streamable.subtract(withdrawn)
+        withdrawn.each { |source| @oriented.delete(source) }
       end
 
       # Natural size. libvips is lazy, so reading it decodes no pixels.
@@ -87,11 +103,9 @@ module Loomy
       # second time. It is skipped outright for upright sources: it is a real
       # pipeline stage even when it has nothing to do, and almost every image is
       # upright.
-      def oriented(path)
-        @oriented[path] ||= decoding(path) do
-          raise SourceNotFound, path unless File.readable?(path.to_s)
-
-          image = Vips::Image.new_from_file(path.to_s, access: access_for(path), fail_on: FAIL_ON)
+      def oriented(source)
+        @oriented[source] ||= decoding(source) do
+          image = handle(source)
           orientation(image) == UPRIGHT ? image : image.autorot
         end
       end
@@ -100,17 +114,22 @@ module Loomy
       # For the write to ask once it has already failed, since a truncated source
       # and a bad output format arrive there as the same exception.
       #
-      # Fresh handles, not the ones already open: a :sequential source the failed
-      # render has already read cannot be read again, so reusing them would report
-      # a perfectly good file as broken.
-      def undecodable_path
-        @oriented.keys.find do |path|
-          # avg reads every pixel, which is the whole question being asked.
-          Vips::Image.new_from_file(path.to_s, access: :sequential, fail_on: FAIL_ON).avg
-          false
-        rescue Vips::Error
-          true
-        end
+      # A file gets a fresh handle, not the one already open: a :sequential
+      # source the failed render has already read cannot be read again, so
+      # reusing it would report a perfectly good file as broken.
+      #
+      # A stream or an image cannot be opened again, so its own handle is read
+      # a second time instead. A load that failed fails again; a :random one
+      # that decoded serves its pixels from memory; a :sequential one the write
+      # never reached decodes now. The one shape this misreads is a :sequential
+      # stream the write had partly read when something else failed, which
+      # refuses the second pass -- hence files first, so a broken file is still
+      # the one named.
+      def undecodable_source
+        files_first = @oriented.keys.sort_by { |source| SourceRef.path?(source) ? 0 : 1 }
+
+        # avg reads every pixel, which is the whole question being asked.
+        files_first.find { |source| fails? { reread(source).avg } }
       end
 
       private
@@ -118,11 +137,43 @@ module Loomy
       # libvips says what went wrong but never which file it was reading, and a
       # composition with a dozen sources needs the name for the answer to be
       # worth anything.
-      def decoding(path)
+      def decoding(source)
         yield
       rescue Vips::Error => e
-        raise InvalidSource.new(path, e.message)
+        raise InvalidSource.new(source, e.message)
       end
+
+      def fails?
+        yield
+        false
+      rescue Vips::Error
+        true
+      end
+
+      # Measuring needs only the header, and libvips parses one from a
+      # Vips::Source as soon as those bytes arrive: layout can run while the
+      # rest of a download is still on its way.
+      def handle(source)
+        case source
+        when Vips::Image then source
+        when Vips::Source then Vips::Image.new_from_source(source, '', **opening(source))
+        else from_file(source)
+        end
+      end
+
+      def from_file(path)
+        raise SourceNotFound, path unless File.readable?(path.to_s)
+
+        Vips::Image.new_from_file(path.to_s, **opening(path))
+      end
+
+      def reread(source)
+        return @oriented[source] unless SourceRef.path?(source)
+
+        Vips::Image.new_from_file(source.to_s, access: :sequential, fail_on: FAIL_ON)
+      end
+
+      def opening(source) = { access: access_for(source), fail_on: FAIL_ON }
 
       # :sequential streams the source and holds a window of it; :random decodes
       # it whole. Random is the default: it is what a caller holding the image

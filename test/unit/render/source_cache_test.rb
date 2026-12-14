@@ -92,4 +92,51 @@ class SourceCacheTest < Minitest::Test
     @sources.oriented(BASE).avg
     @sources.oriented(BASE).avg
   end
+
+  # Withdrawn after layout has opened the handle to measure it: the handle is
+  # replaced rather than kept at the mode it opened with.
+  def test_withdrawn_streaming_reopens_the_source
+    @sources.allow_streaming([BASE].to_set)
+    streamed = @sources.oriented(BASE)
+    @sources.withdraw_streaming([BASE].to_set)
+
+    refute_same streamed, @sources.oriented(BASE)
+  end
+
+  # A stream cannot be opened twice in general, but libvips rewinds one whose
+  # pixels nobody has asked for yet, and that is the only state it is in here.
+  def test_a_stream_measured_while_streaming_can_be_withdrawn
+    bytes = File.binread('test/assets/base_large.png')
+    offset = 0
+    stream = Vips::SourceCustom.new
+    stream.on_read { |length| bytes.byteslice(offset, length).to_s.tap { |piece| offset += piece.bytesize } }
+    @sources.allow_streaming([stream].to_set)
+    @sources.dimensions(stream)
+    @sources.withdraw_streaming([stream].to_set)
+
+    # Two different reads: libvips caches an operation's result.
+    @sources.oriented(stream).avg
+    @sources.oriented(stream).max
+  end
+
+  # An image is the caller's handle; nothing about it is reopened or changed.
+  def test_an_opened_image_is_used_as_given
+    image = Vips::Image.new_from_file(BASE)
+
+    assert_same image, @sources.oriented(image)
+    assert_equal [500, 500], @sources.dimensions(image)
+  end
+
+  def test_an_opened_image_still_has_its_orientation_applied
+    assert_equal [100, 200], @sources.dimensions(Vips::Image.new_from_file(ROTATED))
+  end
+
+  def test_a_broken_stream_is_found_by_reading_its_own_handle_again
+    bytes = File.binread(BASE)
+    stream = Vips::Source.new_from_memory(bytes.byteslice(0, bytes.bytesize / 2))
+    @sources.dimensions(BASE)
+    @sources.dimensions(stream)
+
+    assert_same stream, @sources.undecodable_source
+  end
 end

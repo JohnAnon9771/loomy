@@ -31,6 +31,16 @@ module Loomy
     # handle decodes the source once and serves both the scan and the pixels;
     # two streamed handles decode it twice. This is a memory problem, and 3.2x
     # the latency is not the way to pay for it.
+    #
+    # A fourth reason is not about correctness, and only layout can see it: a
+    # source the render scales down. The loader does that with thumbnail_image,
+    # which premultiplies in float at full resolution, and libvips runs it
+    # markedly slower fed by a :sequential handle than over a source decoded
+    # whole -- on a large PNG art, enough to cost the render a quarter of its
+    # time. Streaming such a source buys memory with latency, and Loomy takes
+    # the latency; the README's *Peak memory* has both sides measured. Layout
+    # reports which sources it scaled down, and the pipeline withdraws them
+    # before the render reads a pixel; see SourceCache#withdraw_streaming.
     class AccessPlan
       def self.streamable(canvas) = new(canvas).streamable
 
